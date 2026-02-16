@@ -1,0 +1,30 @@
+# Environment
+.env
+venv/
+__pycache__/
+
+# Database files (зависит от платформы)
+*.sqlite3
+*.db
+
+# Excel temporary files  
+~$*.xlsx
+~$*.xls
+
+# Output files
+*.csv
+*.xlsx
+survey_responses.*
+
+# Python
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
