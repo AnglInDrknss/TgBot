@@ -20,8 +20,10 @@
 tgBot/
 ├── bot.py                    # Основной файл бота
 ├── db_models.py              # Модели базы данных (SQLAlchemy)
+├── Scenarios.py              # Сценарии/вопросы для опроса
 ├── data_exporter.py          # Экспорт данных в Excel/CSV
-├── generate_test_data.py    # Генерация тестовых данных
+├── migrate.py                # Запуск SQL-миграций
+├── migrations/               # SQL-миграции схемы
 ├── requirements.txt          # Зависимости Python
 ├── .env                      # Переменные окружения (создайте сами)
 └── survey_bot.db            # База данных SQLite (создается автоматически)
@@ -51,16 +53,10 @@ DATABASE_URL=sqlite:///./survey_bot.db
 python bot.py
 ```
 
-### 4. Деплой на сервер
+### 4. Применение миграций (при необходимости)
 
-Для размещения бота на бесплатном хостинге см. подробные инструкции в [DEPLOY.md](DEPLOY.md)
-
-**Рекомендуемые платформы:**
-- 🏆 **Railway.app** - 500 часов/месяц бесплатно
-- 🔧 **Render.com** - простой деплой из GitHub  
-- 💻 **Replit** - веб-IDE, не требует Git
-- 📊 **PythonAnywhere** - стабильный хостинг
-python bot.py
+```bash
+python migrate.py
 ```
 
 ## 💾 Структура базы данных
@@ -89,16 +85,6 @@ python data_exporter.py
    - **AB_сравнение** - сравнение ответов между группами A и B
    - **Все_ответы** - детальные данные всех ответов
    - **Матрица_данных** - пользователи × вопросы
-
-## 🧪 Генерация тестовых данных
-
-Для тестирования аналитики можно сгенерировать тестовые данные:
-
-```bash
-python generate_test_data.py
-```
-
-Это создаст 20 тестовых пользователей с случайными ответами в обеих группах.
 
 ## 🤖 Команды бота
 
@@ -136,4 +122,3 @@ python generate_test_data.py
 
 **Версия**: 1.0  
 **Дата**: Февраль 2026
-- Export responses to CSV/Parquet for preprocessing and use `pandas` + `scikit-learn` to build features.

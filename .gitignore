@@ -10,6 +10,10 @@ __pycache__/
 *.db
 *.sqlite3
 
+# Generated exports
+survey_responses.csv
+survey_responses.xlsx
+
 # Virtual environment
 venv/
 env/
@@ -21,3 +25,4 @@ env/
 # OS
 .DS_Store
 Thumbs.db
+
