@@ -1,4 +1,4 @@
-"""Telegram бот для проведения A/B тестирования опросов."""
+`"""Telegram бот для проведения A/B тестирования опросов."""
 import telebot
 from telebot import types
 from datetime import datetime
@@ -374,4 +374,4 @@ if __name__ == "__main__":
         print("\n⛔ Бот остановлен пользователем")
     except Exception as e:
         print(f"❌ Ошибка: {e}")
-        print("💡 Перезапустите бота командой: python bot.py")
+        print("💡 Перезапусти``те`` бота командой: python bot.py")

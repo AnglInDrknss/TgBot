@@ -7,7 +7,6 @@ from dotenv import load_dotenv
 from db_models import User, Response, Question, Survey
 from sklearn.preprocessing import LabelEncoder, StandardScaler
 from sklearn.cluster import KMeans
-import numpy as np
 import json
 
 load_dotenv()
@@ -209,116 +208,6 @@ class DataExporter:
         # Получаем матрицу признаков
         df_features = self.export_features_matrix(survey_id)
         
-        # Получаем статистику
-        stats = self.get_survey_statistics(survey_id)
-        
-        # Создаем DataFrame со статистикой
-        stats_data = [
-            ['Всего ответов', stats['total_responses']],
-            ['Уникальных пользователей', stats['unique_users']],
-            ['', ''],
-            ['Распределение по группам', 'Количество']
-        ]
-        for group, count in stats['group_counts'].items():
-            stats_data.append([f'Группа {group}', count])
-        
-        df_stats = pd.DataFrame(stats_data, columns=['Метрика', 'Значение'])
-        
-        # Создаем DataFrame с A/B сравнением
-        if not df_raw.empty and 'group' in df_raw.columns:
-            # Сравнение ответов между группами A и B
-            ab_comparison = []
-            for q_id in sorted(df_raw['question_id'].unique()):
-                q_data = df_raw[df_raw['question_id'] == q_id]
-                q_text = q_data['question_text'].iloc[0] if not q_data.empty else f'Question {q_id}'
-                
-                # Получаем ответы по группам
-                group_a = q_data[q_data['group'] == 'A']['answer'].tolist()
-                group_b = q_data[q_data['group'] == 'B']['answer'].tolist()
-                
-                # Вычисляем статистику
-                try:
-                    # Пытаемся преобразовать в числа
-                    group_a_num = []
-                    group_b_num = []
-                    
-                    for x in group_a:
-                        if x and str(x).strip():
-                            try:
-                                num = float(str(x).strip())
-                                group_a_num.append(num)
-                            except ValueError:
-                                pass
-                    
-                    for x in group_b:
-                        if x and str(x).strip():
-                            try:
-                                num = float(str(x).strip())
-                                group_b_num.append(num)
-                            except ValueError:
-                                pass
-                    
-                    # Определяем, есть ли достаточно числовых данных (>30% от общего количества)
-                    a_numeric_ratio = len(group_a_num) / len(group_a) if group_a else 0
-                    b_numeric_ratio = len(group_b_num) / len(group_b) if group_b else 0
-                    
-                    # Считаем данные числовыми только если >30% значений числовые
-                    a_is_numeric = a_numeric_ratio > 0.3 and len(group_a_num) >= 2
-                    b_is_numeric = b_numeric_ratio > 0.3 and len(group_b_num) >= 2
-                    
-                    if a_is_numeric and b_is_numeric:
-                        # Числовые данные - показываем среднее
-                        avg_a = round(np.mean(group_a_num), 2)
-                        avg_b = round(np.mean(group_b_num), 2)
-                    elif a_is_numeric and not b_is_numeric:
-                        # Только A имеет числовые данные
-                        avg_a = round(np.mean(group_a_num), 2)
-                        if group_b:
-                            from collections import Counter
-                            counter_b = Counter([str(x) for x in group_b if x])
-                            avg_b = ', '.join([f'{k}:{v}' for k, v in counter_b.most_common()]) if counter_b else 'Нет данных'
-                        else:
-                            avg_b = 'Нет данных'
-                    elif not a_is_numeric and b_is_numeric:
-                        # Только B имеет числовые данные
-                        avg_b = round(np.mean(group_b_num), 2)
-                        if group_a:
-                            from collections import Counter
-                            counter_a = Counter([str(x) for x in group_a if x])
-                            avg_a = ', '.join([f'{k}:{v}' for k, v in counter_a.most_common()]) if counter_a else 'Нет данных'
-                        else:
-                            avg_a = 'Нет данных'
-                    else:
-                        # Категориальные данные - показываем распределение
-                        from collections import Counter
-                        
-                        # Фильтруем пустые значения
-                        filtered_a = [str(x) for x in group_a if x and str(x).strip()]
-                        filtered_b = [str(x) for x in group_b if x and str(x).strip()]
-                        
-                        counter_a = Counter(filtered_a)
-                        counter_b = Counter(filtered_b)
-                        
-                        avg_a = ', '.join([f'{k}:{v}' for k, v in counter_a.most_common()]) if counter_a else 'Нет данных'
-                        avg_b = ', '.join([f'{k}:{v}' for k, v in counter_b.most_common()]) if counter_b else 'Нет данных'
-                except Exception as e:
-                    print(f"Ошибка при обработке вопроса {q_id}: {e}")
-                    avg_a = 'Ошибка'
-                    avg_b = 'Ошибка'
-                
-                ab_comparison.append({
-                    'ID вопроса': q_id,
-                    'Вопрос': q_text[:100] if len(q_text) > 100 else q_text,
-                    'Ответов группы A': len(group_a),
-                    'Ответов группы B': len(group_b),
-                    'Группа A': avg_a,
-                    'Группа B': avg_b
-                })
-            
-            df_ab = pd.DataFrame(ab_comparison)
-        else:
-            df_ab = pd.DataFrame()
-        
         # Упорядочиваем колонки в матрице признаков
         if not df_features.empty:
             cols = ['user_id']
@@ -333,26 +222,187 @@ class DataExporter:
         
         # Записываем в Excel
         with pd.ExcelWriter(output_path, engine='openpyxl') as writer:
-            # Лист 1: Статистика
-            df_stats.to_excel(writer, sheet_name='Статистика', index=False)
-            
-            # Лист 2: A/B сравнение
-            if not df_ab.empty:
-                df_ab.to_excel(writer, sheet_name='AB_сравнение', index=False)
-            
-            # Лист 3: Все ответы (детально)
+            from openpyxl.chart import BarChart, Reference
+            from openpyxl.formatting.rule import DataBarRule
+            from openpyxl.styles import Alignment, Font, PatternFill
+            from openpyxl.utils import get_column_letter
+            import re
+
+            stats_sheet = writer.book.create_sheet('Статистика', 0)
+            stats_sheet.sheet_view.showGridLines = False
+            stats_sheet.sheet_view.zoomScale = 90
+            stats_sheet.freeze_panes = 'A2'
+            title_fill = PatternFill('solid', fgColor='173B57')
+            header_fill = PatternFill('solid', fgColor='2D7184')
+            stripe_fill = PatternFill('solid', fgColor='F1F6F8')
+            yes_no_tokens = {'yes', 'no', 'да', 'нет', 'y', 'n', 'true', 'false'}
+            numeric_answer_pattern = re.compile(
+                r'([-+]?(?:\d+(?:\.\d*)?|\.\d+))'
+                r'(?:%|₽|руб(?:\.|лей|ля|ль)?|р\.?|сом(?:а|ов)?|kgs?|usd|eur|'
+                r'мин(?:\.|ут|ута|уты)?|ч(?:\.|ас|аса|асов)?|час(?:а|ов)?|балл(?:а|ов)?)?'
+            )
+
+            def parse_numeric_answer(answer):
+                normalized = str(answer).strip().casefold()
+                normalized = normalized.replace('\u00a0', ' ').replace(' ', '').replace(',', '.')
+                match = numeric_answer_pattern.fullmatch(normalized)
+                return float(match.group(1)) if match else None
+
+            question_ids = sorted(df_raw['question_id'].dropna().unique())
+            row_cursor = 1
+            question_number = 0
+            for q_id in question_ids:
+                question_data = df_raw[df_raw['question_id'] == q_id].copy()
+                question_data['answer'] = question_data['answer'].fillna('').astype(str).str.strip()
+                question_data = question_data[question_data['answer'] != '']
+                if question_data.empty:
+                    continue
+
+                question_number += 1
+                question_text = str(question_data['question_text'].iloc[0])
+                answer_tokens = question_data['answer'].map(
+                    lambda answer: re.sub(r'[\W_]+', '', answer.casefold())
+                )
+                is_yes_no_question = not answer_tokens.empty and set(answer_tokens).issubset(yes_no_tokens)
+                numeric_answers = question_data['answer'].map(parse_numeric_answer)
+                is_numeric_question = not is_yes_no_question and numeric_answers.notna().all()
+                if 'group' in question_data.columns:
+                    question_data['group_label'] = question_data['group'].fillna('Без группы').astype(str)
+                    group_labels = list(pd.unique(question_data['group_label']))
+                else:
+                    question_data['group_label'] = 'Все участники'
+                    group_labels = ['Все участники']
+
+                if is_numeric_question:
+                    question_data['numeric_answer'] = numeric_answers
+                    group_means = {
+                        label: question_data.loc[
+                            question_data['group_label'] == label, 'numeric_answer'
+                        ].mean()
+                        for label in group_labels
+                    }
+                    has_ab_groups = 'A' in group_means and 'B' in group_means
+                    headers = ['Метрика'] + [
+                        f'Группа {label}' if label != 'Все участники' else label
+                        for label in group_labels
+                    ]
+                    table_row = ['Средний ответ'] + [group_means[label] for label in group_labels]
+                    if has_ab_groups:
+                        headers.append('Разница B − A')
+                        table_row.append(group_means['B'] - group_means['A'])
+                    table_rows = [table_row]
+                    chart_data_end_column = len(group_labels) + 1
+                    chart_axis_title = 'Средний ответ'
+                    chart_title = 'Средние значения по группам'
+                else:
+                    answer_order = question_data['answer'].value_counts().index.tolist()
+                    headers = ['Вариант ответа'] + [
+                        f'Группа {label}' if label != 'Все участники' else label
+                        for label in group_labels
+                    ]
+                    table_rows = []
+                    for answer in answer_order:
+                        table_row = [answer]
+                        for group_label in group_labels:
+                            group_answers = question_data[
+                                question_data['group_label'] == group_label
+                            ]['answer']
+                            share = group_answers.eq(answer).sum() / len(group_answers)
+                            table_row.append(share)
+                        table_rows.append(table_row)
+                    chart_data_end_column = len(headers)
+                    chart_axis_title = 'Доля ответов'
+                    chart_title = 'Распределение ответов по группам'
+
+                table_width = len(headers)
+                title_row = row_cursor
+                header_row = title_row + 1
+                first_data_row = header_row + 1
+                last_data_row = first_data_row + len(table_rows) - 1
+
+                stats_sheet.merge_cells(start_row=title_row, start_column=1,
+                                        end_row=title_row, end_column=table_width)
+                title_cell = stats_sheet.cell(title_row, 1, f'Вопрос {question_number} — {question_text}')
+                title_cell.fill = title_fill
+                title_cell.font = Font(color='FFFFFF', bold=True, size=12)
+                title_cell.alignment = Alignment(vertical='center', wrap_text=True)
+                stats_sheet.row_dimensions[title_row].height = 34
+
+                for column_index, label in enumerate(headers, start=1):
+                    cell = stats_sheet.cell(header_row, column_index, label)
+                    cell.fill = header_fill
+                    cell.font = Font(color='FFFFFF', bold=True)
+                    cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+
+                for answer_index, table_row in enumerate(table_rows):
+                    data_row = first_data_row + answer_index
+                    for column_index, value in enumerate(table_row, start=1):
+                        cell = stats_sheet.cell(data_row, column_index, value)
+                        cell.alignment = Alignment(vertical='center', wrap_text=True)
+                        if column_index > 1:
+                            cell.number_format = '0.00' if is_numeric_question else '0%'
+                        if answer_index % 2 == 1:
+                            cell.fill = stripe_fill
+
+                chart = BarChart()
+                chart.type = 'bar'
+                chart.style = 10
+                chart.title = f'{chart_title}: {question_text[:90]}'
+                chart.x_axis.title = chart_axis_title
+                chart.x_axis.numFmt = '0.00' if is_numeric_question else '0%'
+                if not is_numeric_question:
+                    chart.x_axis.scaling.max = 1
+                chart.y_axis.title = None
+                chart.height = max(7, min(13, 5 + len(table_rows) * 0.25))
+                chart.width = 17
+                if len(group_labels) > 1:
+                    chart.legend.position = 'b'
+                else:
+                    chart.legend = None
+                values = Reference(stats_sheet, min_col=2, max_col=chart_data_end_column,
+                                   min_row=header_row, max_row=last_data_row)
+                categories = Reference(stats_sheet, min_col=1,
+                                       min_row=first_data_row, max_row=last_data_row)
+                chart.add_data(values, titles_from_data=True)
+                chart.set_categories(categories)
+                stats_sheet.add_chart(chart, f'{get_column_letter(table_width + 2)}{title_row}')
+
+                if not is_numeric_question and last_data_row >= first_data_row:
+                    stats_sheet.conditional_formatting.add(
+                        f'B{first_data_row}:{get_column_letter(table_width)}{last_data_row}',
+                        DataBarRule(start_type='num', start_value=0,
+                                    end_type='num', end_value=1, color='52B788')
+                    )
+                row_cursor = max(last_data_row + 3, title_row + 18, title_row + len(table_rows) + 4)
+
+            if question_number == 0:
+                stats_sheet['A1'] = 'Нет данных для статистики'
+                stats_sheet['A1'].font = Font(color='173B57', bold=True, size=14)
+
+            stats_sheet.column_dimensions['A'].width = 42
+            for column_index in range(2, max(3, stats_sheet.max_column + 1)):
+                stats_sheet.column_dimensions[get_column_letter(column_index)].width = 16
+
+            # Лист с подробными ответами
             df_raw.to_excel(writer, sheet_name='Все_ответы', index=False)
             
-            # Лист 4: Матрица признаков (пользователи × вопросы)
+            # Лист с матрицей признаков (пользователи × вопросы)
             if not df_features.empty:
                 df_features.to_excel(writer, sheet_name='Матрица_данных', index=False)
             
-            # Автоподбор ширины колонок
+            # Общий стиль для детальных таблиц
             for sheet_name in writer.sheets:
                 worksheet = writer.sheets[sheet_name]
-                for column in worksheet.columns:
+                worksheet.sheet_view.showGridLines = False
+                if sheet_name != 'Статистика':
+                    worksheet.freeze_panes = 'A2'
+                    worksheet.auto_filter.ref = worksheet.dimensions
+                    for cell in worksheet[1]:
+                        cell.fill = header_fill
+                        cell.font = Font(color='FFFFFF', bold=True)
+                for column_index, column in enumerate(worksheet.columns, start=1):
                     max_length = 0
-                    column_letter = column[0].column_letter
+                    column_letter = get_column_letter(column_index)
                     for cell in column:
                         try:
                             if len(str(cell.value)) > max_length:
@@ -360,6 +410,8 @@ class DataExporter:
                         except:
                             pass
                     adjusted_width = min(max_length + 2, 50)
+                    if sheet_name == 'Статистика' and column_letter == 'A':
+                        continue
                     worksheet.column_dimensions[column_letter].width = adjusted_width
         
     
